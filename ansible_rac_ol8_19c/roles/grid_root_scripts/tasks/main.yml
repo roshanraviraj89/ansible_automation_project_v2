@@ -1,0 +1,210 @@
+---
+# =========================================================
+# ORAINSTROOT.SH (node1 → node2)
+# =========================================================
+
+- name: Check if orainstRoot already executed
+  stat:
+    path: /etc/.orainst_root_done
+  register: orainst_done
+
+- name: Run orainstRoot.sh (node1 first)
+  shell: "{{ ora_inventory }}/orainstRoot.sh 2>&1 | tee {{ grid_software_dir }}/orainstRoot.log"
+  register: orainst_out
+  when:
+    - not orainst_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+
+- name: Validate orainstRoot return code (node1)
+  fail:
+    msg: "orainstRoot.sh failed on node1"
+  when:
+    - not orainst_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+    - orainst_out.rc != 0
+
+- name: Check orainstRoot log for errors (node1)
+  shell: grep -Ei "error|failed|fatal" {{ grid_software_dir }}/orainstRoot.log || true
+  register: orainst_log_check
+  changed_when: false
+  when:
+    - not orainst_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+
+- name: Fail if errors found in orainstRoot log (node1)
+  fail:
+    msg: "{{ orainst_log_check.stdout_lines }}"
+  when:
+    - not orainst_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+    - orainst_log_check.stdout != ""
+
+- name: Mark orainstRoot done (node1)
+  file:
+    path: /etc/.orainst_root_done
+    state: touch
+  when:
+    - not orainst_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+
+# NODE2
+
+- name: Re-check marker before node2 execution
+  stat:
+    path: /etc/.orainst_root_done
+  register: orainst_done_node2
+
+- name: Run orainstRoot.sh (node2)
+  shell: "{{ ora_inventory }}/orainstRoot.sh 2>&1 | tee {{ grid_software_dir }}/orainstRoot.log"
+  register: orainst_out_node2
+  when:
+    - not orainst_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+
+- name: Validate orainstRoot return code (node2)
+  fail:
+    msg: "orainstRoot.sh failed on node2"
+  when:
+    - not orainst_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+    - orainst_out_node2.rc != 0
+
+- name: Check orainstRoot log for errors (node2)
+  shell: grep -Ei "error|failed|fatal" {{ grid_software_dir }}/orainstRoot.log || true
+  register: orainst_log_check_node2
+  changed_when: false
+  when:
+    - not orainst_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+
+- name: Fail if errors found in orainstRoot log (node2)
+  fail:
+    msg: "{{ orainst_log_check_node2.stdout_lines }}"
+  when:
+    - not orainst_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+    - orainst_log_check_node2.stdout != ""
+
+- name: Mark orainstRoot done (node2)
+  file:
+    path: /etc/.orainst_root_done
+    state: touch
+  when:
+    - not orainst_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+
+# =========================================================
+# ROOT.SH (node1 → node2)
+# =========================================================
+
+- name: Check if root.sh already executed
+  stat:
+    path: /etc/.grid_root_done
+  register: root_done
+
+# NODE1 FIRST
+
+- name: Run root.sh (node1)
+  shell: "{{ grid_home }}/root.sh 2>&1 | tee {{ grid_software_dir }}/root.log"
+  register: root_out
+  when:
+    - not root_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+
+- name: Validate root.sh return code (node1)
+  fail:
+    msg: "root.sh failed on node1"
+  when:
+    - not root_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+    - root_out.rc != 0
+
+- name: Check root.sh log for errors (node1)
+  shell: grep -Ei "error|failed|fatal|CLSRSC-" {{ grid_software_dir }}/root.log || true
+  register: root_log_check
+  changed_when: false
+  when:
+    - not root_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+
+- name: Fail if errors found in root.sh log (node1)
+  fail:
+    msg: "{{ root_log_check.stdout_lines }}"
+  when:
+    - not root_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+    - root_log_check.stdout != ""
+
+# - name: Validate OHAS after root.sh (node1)
+#   shell: crsctl check has || true
+#   register: has_status
+#   retries: 10
+#   delay: 15
+#   until: "'CRS-4638' in has_status.stdout"
+#   when:
+#     - not root_done.stat.exists
+#     - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+
+- name: Mark root.sh done (node1)
+  file:
+    path: /etc/.grid_root_done
+    state: touch
+  when:
+    - not root_done.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node1']
+
+# NODE2
+
+- name: Re-check root marker before node2
+  stat:
+    path: /etc/.grid_root_done
+  register: root_done_node2
+
+- name: Run root.sh (node2)
+  shell: "{{ grid_home }}/root.sh 2>&1 | tee {{ grid_software_dir }}/root.log"
+  register: root_out_node2
+  when:
+    - not root_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+
+- name: Validate root.sh return code (node2)
+  fail:
+    msg: "root.sh failed on node2"
+  when:
+    - not root_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+    - root_out_node2.rc != 0
+
+- name: Check root.sh log for errors (node2)
+  shell: grep -Ei "error|failed|fatal|CLSRSC-" {{ grid_software_dir }}/root.log || true
+  register: root_log_check_node2
+  changed_when: false
+  when:
+    - not root_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+
+- name: Fail if errors found in root.sh log (node2)
+  fail:
+    msg: "{{ root_log_check_node2.stdout_lines }}"
+  when:
+    - not root_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+    - root_log_check_node2.stdout != ""
+
+# - name: Validate OHAS after root.sh (node2)
+#   shell: crsctl check has || true
+#   register: has_status_node2
+#   retries: 10
+#   delay: 15
+#   until: "'CRS-4638' in has_status_node2.stdout"
+#   when:
+#     - not root_done_node2.stat.exists
+#     - inventory_hostname in groups['oracle_rac_ol8_19c_node2']
+
+- name: Mark root.sh done (node2)
+  file:
+    path: /etc/.grid_root_done
+    state: touch
+  when:
+    - not root_done_node2.stat.exists
+    - inventory_hostname in groups['oracle_rac_ol8_19c_node2']

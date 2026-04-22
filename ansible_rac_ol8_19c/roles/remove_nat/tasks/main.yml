@@ -1,0 +1,78 @@
+---
+- name: Reboot node
+  ansible.builtin.reboot:
+    msg: "Reboot after grid_asm_prereqs"
+    reboot_timeout: 1200
+    post_reboot_delay: 60
+
+###Fix RAC networking (remove NAT interface)
+
+# 1. Get all nmcli connections
+- name: Get nmcli connections
+  command: nmcli -t -f NAME,DEVICE connection show
+  register: nmcli_out
+
+# 2. Disable eth0 connections
+- name: Disable NAT (eth0) connections
+  shell: |
+    nmcli connection modify "{{ item.split(':')[0] }}" connection.autoconnect no
+    nmcli connection down "{{ item.split(':')[0] }}"
+  loop: "{{ nmcli_out.stdout_lines }}"
+  when: "'eth0' in item"
+  ignore_errors:
+    true
+
+    # 3. Remove NAT connections completely (clean approach)
+- name: Remove NAT connection profiles
+  shell: nmcli connection delete "{{ item.split(':')[0] }}"
+  loop: "{{ nmcli_out.stdout_lines }}"
+  when: "'eth0' in item"
+  ignore_errors:
+    true
+
+    # 4. Verify no 10.0.2.x IP exists
+- name: Check for unwanted NAT IP
+  shell: ip a | grep 10.0.2 || true
+  register: nat_check
+  changed_when: false
+
+- name: Display NAT check result
+  debug:
+    msg: "{{ nat_check.stdout_lines }}"
+
+- name: Get nmcli connections
+  command: nmcli -t -f NAME,DEVICE connection show
+  register: nmcli_post
+  changed_when: false
+
+- name: Display nmcli output
+  debug:
+    var: nmcli_post.stdout_lines
+
+- name: List ASM disks
+  command: oracleasm listdisks
+  register: asm_disks
+  changed_when: false
+
+- name: Display ASM disks
+  debug:
+    var: asm_disks.stdout_lines
+
+- name: Query each ASM disk
+  command: oracleasm querydisk {{ item }}
+  loop: "{{ asm_disks.stdout_lines }}"
+  register: asm_query
+  changed_when: false
+
+- name: Display ASM query results
+  debug:
+    var: asm_query.results
+
+- name: Discover ASM disks
+  command: oracleasm discover
+  register: asm_discover
+  changed_when: false
+
+- name: Display ASM discover output
+  debug:
+    var: asm_discover.stdout_lines
